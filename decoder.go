@@ -44,6 +44,10 @@ func (d *Decoder) Decode(dst *PCMFrame, src []byte) (int, error) {
 	}
 	n := len(src)
 	if n > FrameSizeMax {
+		if d.format == RTPBandwidthEfficient {
+			// A single frame always fits, and BlockSize only understands the storage TOC.
+			return 0, ErrInvalidBlock
+		}
 		n = BlockSize(src)
 		if n <= 0 {
 			return 0, ErrInvalidBlock
@@ -53,7 +57,9 @@ func (d *Decoder) Decode(dst *PCMFrame, src []byte) (int, error) {
 	read += n
 	switch d.format {
 	case RTPBandwidthEfficient:
-		n = rtp2storage(d.buf[:n])
+		if rtp2storage(d.buf[:n]) < 0 {
+			return 0, ErrInvalidBlock
+		}
 	case RTPOctetAligned:
 		// Only a single frame per payload is supported, so F bit is ignored.
 		// It occupies the padding bit in the storage format.

@@ -92,9 +92,14 @@ func storage2rtp(data []byte) int {
 	return writeBytes
 }
 
+// rtp2storage converts a single bandwidth-efficient RTP frame to the storage format in place.
+// It returns the size of the storage frame, or -1 if data is truncated or holds more than one frame.
 func rtp2storage(data []byte) int {
 	// The old header is 10 bit (4+6 bit), new one is 8 bit.
 	// We might need to remove one byte from the output.
+	if len(data) < 2 {
+		return -1
+	}
 
 	cmr := (data[0] >> 4) & 0b1111
 	toc1 := (data[0] >> 0) & 0b1111
@@ -107,8 +112,11 @@ func rtp2storage(data []byte) int {
 	f := (toc >> 5) & 0b1     // has next block
 	ft := (toc >> 1) & 0b1111 // aka coding mode
 	q := (toc >> 0) & 0b1     // good quality
-	_ = f                     // ignored, must be 0
 	_ = q
+	if f != 0 {
+		// Speech data of aggregated frames follows all TOC entries, which is not supported.
+		return -1
+	}
 
 	bits := int(blockSizesBits[ft])
 
@@ -127,6 +135,9 @@ func rtp2storage(data []byte) int {
 		// unsupported frame, still works but may have extra padding
 		readBytes = len(data)
 		writeBytes = len(data)
+	}
+	if readBytes > len(data) {
+		return -1
 	}
 
 	toc &= 0b0_1111_1 // erase f
