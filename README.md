@@ -31,4 +31,11 @@ Interleaving, CRC, robust sorting and multi-channel payloads are not supported. 
 
 # License
 
-Apache License 2.0 (see license headers)
+Apache License 2.0 (see license headers).
+All vendored C carries Apache-2.0 headers: PacketVideo (decoder), VisualOn (encoder), Martin Storsjo (opencore-amr and vo-amrwbenc wrappers) and the Android Open Source Project.
+The decoder's 3GPP-derived portions state that 3GPP granted permission to distribute them under these terms.
+
+Apache-2.0's patent grant covers only the contributors' own patents.
+AMR-WB (3GPP TS 26.171-26.204, ITU-T G.722.2) was covered by third-party standard-essential patents, licensed through the VoiceAge AMR-WB patent pool (VoiceAge, Ericsson, Nokia, Orange).
+AOSP ships this code with an explicit notice that it grants no patent rights.
+VoiceAge's patent portfolio lists 2024 as the last expiry year of its own AMR-WB patent families.
