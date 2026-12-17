@@ -1,0 +1,4 @@
+# Everything fetch.sh downloads stays out of git; see ../README.md for licenses.
+*
+!.gitignore
+!fetch.sh

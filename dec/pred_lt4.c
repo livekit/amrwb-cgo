@@ -33,6 +33,14 @@ terms listed above has been obtained from the copyright holder.
 
  Filename: pred_lt4.cpp
 
+     Date: 05/08/2004
+
+------------------------------------------------------------------------------
+ REVISION HISTORY
+
+
+ Description:
+
 ------------------------------------------------------------------------------
  INPUT AND OUTPUT DEFINITIONS
 
@@ -151,6 +159,13 @@ const int16 inter4_2[UP_SAMP][ 2*L_INTERPOL2] =
 ; FUNCTION CODE
 ----------------------------------------------------------------------------*/
 
+/* LiveKit: saturate like the 3GPP reference instead of wrapping */
+static int16 sat14(int32 L)
+{
+    L >>= 14;
+    return (int16)(L > 32767 ? 32767 : L < -32768 ? -32768 : L);
+}
+
 void Pred_lt4(
     int16 exc[],                         /* in/out: excitation buffer */
     int16 T0,                            /* input : integer pitch lag */
@@ -223,10 +238,10 @@ void Pred_lt4(
 
 
 
-        exc[(j<<2)] = (int16)(L_sum1 >> 14);
-        exc[(j<<2)+1] = (int16)(L_sum2 >> 14);
-        exc[(j<<2)+2] = (int16)(L_sum3 >> 14);
-        exc[(j<<2)+3] = (int16)(L_sum4 >> 14);
+        exc[(j<<2)] = sat14(L_sum1);
+        exc[(j<<2)+1] = sat14(L_sum2);
+        exc[(j<<2)+2] = sat14(L_sum3);
+        exc[(j<<2)+3] = sat14(L_sum4);
 
         pt_exc += 4;
 
@@ -249,7 +264,7 @@ void Pred_lt4(
 
         }
 
-        exc[(j<<2)] = (int16)((L_sum1) >> 14);
+        exc[(j<<2)] = sat14(L_sum1);
 
     }
 

@@ -33,6 +33,12 @@ terms listed above has been obtained from the copyright holder.
 
  Pathname: ./cpp/include/dtx.h
 
+     Date: 01/04/2007
+
+------------------------------------------------------------------------------
+ REVISION HISTORY
+
+ Description:
 ------------------------------------------------------------------------------
  INCLUDE DESCRIPTION
     Static memory, constants and frametypes for the DTX
@@ -71,7 +77,7 @@ extern "C"
 #define DTX_HANG_CONST 7                   /* yields eight frames of SP HANGOVER  */
 #define INV_MED_THRESH 14564
 #define ISF_GAP  128                       /* 50 */
-#define ONE_MINUS_ISF_GAP 16384 - ISF_GAP
+#define ONE_MINUS_ISF_GAP (16384 - ISF_GAP)
 
 #define ISF_GAP   128
 #define ISF_DITH_GAP   448

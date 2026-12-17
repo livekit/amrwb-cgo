@@ -32,6 +32,14 @@ terms listed above has been obtained from the copyright holder.
 
  Pathname: ./src/mime_io.cpp
 
+     Date: 05/07/2007
+
+------------------------------------------------------------------------------
+ REVISION HISTORY
+
+
+ Description:
+
 ------------------------------------------------------------------------------
  INPUT AND OUTPUT DEFINITIONS
 
@@ -523,7 +531,7 @@ void mime_unsorting(uint8 unsorted_bits[],
                     int16 * frame_type,
                     int16 * mode,
                     uint8 quality,
-                    RX_State *st)
+                    RX_State_wb *st)
 {
 
     int16 i;
@@ -647,14 +655,20 @@ void mime_unsorting(uint8 unsorted_bits[],
         }
     }
 
-    if (unpacked_size[*mode] % 4)
+    /* LiveKit: from opencore-amr 0.1.4+; the loop above leaves temp zero, dropping the last 1-5 bits */
+    temp = *unsorted_bits_ptr; /* convert the remaining 0 to 7 bits */
+    for (i = unpacked_size[*mode] % 8; i != 0; i--)
     {
-        temp <<= 1;
-
         if (temp & 0x80)
         {
             sorted_bits_into_int16[*(pt_AmrWbSortingTables++)] = BIT_1;
         }
+        else
+        {
+            pt_AmrWbSortingTables++;
+        }
+
+        temp <<= 1;
     }
 
     /* set frame type */
