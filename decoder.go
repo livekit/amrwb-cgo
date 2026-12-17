@@ -2,13 +2,16 @@ package amrwb
 
 import (
 	"errors"
+	"fmt"
+	"slices"
 
 	amrdec "github.com/livekit/amrwb-cgo/dec"
 )
 
-var (
-	ErrInvalidBlock = errors.New("amrwb: invalid block")
-)
+// ErrInvalidBlock is returned by Decode for malformed input.
+//
+// Deprecated: it is the same error as ErrInvalidPacket; use errors.Is.
+var ErrInvalidBlock = ErrInvalidPacket
 
 // NewDecoder creates a new Decoder.
 // Caller must call Close to avoid resource leak.
@@ -22,49 +25,70 @@ func NewDecoder(format Format) *Decoder {
 // Decoder for AMR-WB audio codec.
 type Decoder struct {
 	*amrdec.Decoder
-	buf    [FrameSizeMax + 1]byte
+	buf    [FrameSizeMax]byte
+	pkt    Packet
 	format Format
 }
 
-// Decode PCM16 audio frame from src and return a number of bytes read.
-// It returns ErrInvalidBlock if the block is empty or malformed.
+// DecodeFrame decodes one frame into dst.
+// A frame with Quality false is decoded as damaged (concealed), and SPEECH_LOST and NO_DATA frames
+// still produce a full PCM frame, so the output keeps timing.
+func (d *Decoder) DecodeFrame(dst *PCMFrame, f *Frame) error {
+	if !f.Type.Valid() || len(f.Data) != f.Type.Bytes() {
+		return fmt.Errorf("%w: frame type %d with %d bytes", ErrInvalidPacket, f.Type, len(f.Data))
+	}
+	// The C decoder takes a storage frame: |P|FT|Q|P|P| followed by the data.
+	d.buf[0] = byte(f.Type) << 3
+	if f.Quality {
+		d.buf[0] |= 0x4
+	}
+	copy(d.buf[1:], f.Data)
+	err := d.Decoder.Decode(dst, &d.buf, false)
+	if errors.Is(err, amrdec.ErrClosed) {
+		return ErrClosed
+	}
+	return err
+}
+
+// DecodePacket parses a whole payload in the decoder's format and appends PCMFrameSize samples per frame to dst.
+// A malformed payload is rejected as a whole, before anything is decoded.
+func (d *Decoder) DecodePacket(dst []int16, src []byte) ([]int16, error) {
+	if err := d.pkt.Unmarshal(d.format, src); err != nil {
+		return dst, err
+	}
+	for i := range d.pkt.Frames {
+		n := len(dst)
+		dst = slices.Grow(dst, PCMFrameSize)[:n+PCMFrameSize]
+		if err := d.DecodeFrame((*PCMFrame)(dst[n:]), &d.pkt.Frames[i]); err != nil {
+			return dst[:n], err
+		}
+	}
+	return dst, nil
+}
+
+// Decode decodes one frame into dst and returns the number of bytes of src it consumed.
+//
+// For Storage, it decodes the first storage frame of src, so src may hold several frames.
+// For RTP, src must be a whole single-frame payload, and Decode consumes all of it.
+// RTP frames are not contiguous in a multi-frame payload, so such a payload is rejected; use DecodePacket.
+//
+// Deprecated: use DecodePacket or DecodeFrame.
 func (d *Decoder) Decode(dst *PCMFrame, src []byte) (int, error) {
-	if len(src) == 0 {
-		return 0, ErrInvalidBlock
-	}
-	read := 0
-	if d.format == RTPOctetAligned {
-		// Skip CMR byte, the rest of the frame is in the storage format.
-		// Interleaving is not supported, thus there's no ILL/ILP byte.
-		src = src[1:]
-		read = 1
-		if len(src) == 0 {
-			return 0, ErrInvalidBlock
-		}
-	}
 	n := len(src)
-	if n > FrameSizeMax {
-		if d.format == RTPBandwidthEfficient {
-			// A single frame always fits, and BlockSize only understands the storage TOC.
-			return 0, ErrInvalidBlock
-		}
-		n = BlockSize(src)
-		if n <= 0 {
-			return 0, ErrInvalidBlock
+	if d.format == Storage {
+		if n = BlockSize(src); n <= 0 {
+			// Let Unmarshal tell why.
+			n = len(src)
 		}
 	}
-	copy(d.buf[:], src[:n])
-	read += n
-	switch d.format {
-	case RTPBandwidthEfficient:
-		if rtp2storage(d.buf[:n]) < 0 {
-			return 0, ErrInvalidBlock
-		}
-	case RTPOctetAligned:
-		// Only a single frame per payload is supported, so F bit is ignored.
-		// It occupies the padding bit in the storage format.
-		d.buf[0] &^= tocFlagF
+	if err := d.pkt.Unmarshal(d.format, src[:n]); err != nil {
+		return 0, err
 	}
-	d.Decoder.Decode(dst, (*[61]byte)(d.buf[:FrameSizeMax]), false)
-	return read, nil
+	if len(d.pkt.Frames) != 1 {
+		return 0, fmt.Errorf("%w: %d frames in payload, Decode supports one; use DecodePacket", ErrInvalidPacket, len(d.pkt.Frames))
+	}
+	if err := d.DecodeFrame(dst, &d.pkt.Frames[0]); err != nil {
+		return 0, err
+	}
+	return n, nil
 }

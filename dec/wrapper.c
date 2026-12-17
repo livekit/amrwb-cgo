@@ -73,12 +73,13 @@ void D_IF_decode(void* s, const unsigned char* in, short* out, int bfi) {
 	struct state* state = (struct state*) s;
 
 	state->mode = (in[0] >> 3) & 0x0f;
+	/* Q=0 makes mime_unsorting report SPEECH_BAD or SID_BAD, so the frame is concealed (RFC 4867 #4.3.2). */
+	state->quality = (in[0] >> 2) & 0x01;
 	in++;
 	if (bfi) {
 		state->mode = 15; // NO_DATA
 	}
 
-	state->quality = 1; /* ? */
 	mime_unsorting((uint8*) in, state->iInputSampleBuf, &state->frame_type, &state->mode, state->quality, &state->rx_state);
 	
 	if ((state->frame_type == RX_NO_DATA) | (state->frame_type == RX_SPEECH_LOST)) {

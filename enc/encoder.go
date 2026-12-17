@@ -7,8 +7,13 @@ package amrenc
 import "C"
 
 import (
+	"errors"
+	"fmt"
 	"unsafe"
 )
+
+// ErrClosed is returned by Encode after Close.
+var ErrClosed = errors.New("amrenc: encoder closed")
 
 // Mode specifies the bit rate the codec supports.
 type Mode byte
@@ -62,7 +67,14 @@ func (e *Encoder) SetDTX(enabled bool) {
 	}
 }
 
-// Encode PCM16 audio frame into AMR-WB block, returning the number of bytes written.
-func (e *Encoder) Encode(block *[61]byte, audio *[320]int16) int {
-	return int(C.E_IF_encode(e.p, C.int(e.mode), (*C.short)(&audio[0]), (*C.uchar)(&block[0]), C.int(e.dtx)))
+// Encode PCM16 audio frame into an AMR-WB storage frame (TOC byte and speech bits), returning the number of bytes written.
+func (e *Encoder) Encode(block *[61]byte, audio *[320]int16) (int, error) {
+	if e.p == nil {
+		return 0, ErrClosed
+	}
+	if e.mode > Mode24Kb {
+		// The C encoder silently keeps the previous mode for an invalid one.
+		return 0, fmt.Errorf("amrenc: invalid mode %d", e.mode)
+	}
+	return int(C.E_IF_encode(e.p, C.int(e.mode), (*C.short)(&audio[0]), (*C.uchar)(&block[0]), C.int(e.dtx))), nil
 }
