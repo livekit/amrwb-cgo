@@ -33,6 +33,13 @@ terms listed above has been obtained from the copyright holder.
 
  Pathname: ./cpp/include/pv_amr_wb_type_defs.h
 
+     Date: 12/12/2006
+
+------------------------------------------------------------------------------
+ REVISION HISTORY
+
+
+ Description:
 ------------------------------------------------------------------------------
  INCLUDE DESCRIPTION
 
@@ -66,28 +73,17 @@ terms listed above has been obtained from the copyright holder.
 #ifndef PV_AMR_WB_TYPE_DEFS_H
 #define PV_AMR_WB_TYPE_DEFS_H
 
-#include    "oscl_base.h"
+#include <stdint.h>
 
-
-#ifndef Word8
-typedef int8        Word8;
-#endif
-
-#ifndef UWord8
-typedef uint8       UWord8;
-#endif
+typedef int8_t        Word8;
+typedef uint8_t       UWord8;
 
 /*----------------------------------------------------------------------------
 ; Define generic signed and unsigned int
 ----------------------------------------------------------------------------*/
-#ifndef Int
 typedef signed int  Int;
-#endif
 
-#ifndef UInt
 typedef unsigned int    UInt;
-#endif
-
 
 /*----------------------------------------------------------------------------
 ; Define 16 bit signed and unsigned words
@@ -122,10 +118,6 @@ typedef unsigned int    UInt;
 #define UINT32_MAX  0xffffffff
 #endif
 
-
-#ifndef INT_MAX
-#define INT_MAX  INT32_MAX      /*  for 32 bit  */
-#endif
 
 /*----------------------------------------------------------------------------
 ; Define 64 bit signed and unsigned words
@@ -173,5 +165,9 @@ typedef Int     Bool;
 #define  NULL       0
 #endif
 
+typedef int16_t int16;
+typedef int32_t int32;
+typedef int64_t int64;
+typedef uint8_t uint8;
 
 #endif  /* PV_AMR_WB_TYPE_DEFS_H */

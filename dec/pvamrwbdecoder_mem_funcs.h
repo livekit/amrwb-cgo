@@ -32,6 +32,17 @@ terms listed above has been obtained from the copyright holder.
 
 
  Filename: pvamrwbdecoder_mem_funcs.h
+ Funtions:
+
+
+     Date: 05/04/2007
+
+------------------------------------------------------------------------------
+ REVISION HISTORY
+
+
+ Description:
+------------------------------------------------------------------------------
 
 
 ----------------------------------------------------------------------------
@@ -41,17 +52,15 @@ terms listed above has been obtained from the copyright holder.
 #ifndef PVAMRWBDECODER_MEM_FUNCS_H
 #define PVAMRWBDECODER_MEM_FUNCS_H
 
-
-#include "oscl_mem.h"
-
+#include <string.h>
 
 
-#define pv_memset(to, c, n)         oscl_memset(to, c, n)
+#define pv_memset(to, c, n)         memset(to, c, n)
 
 
-#define pv_memcpy(to, from, n)      oscl_memcpy(to, from, n)
-#define pv_memmove(to, from, n)     oscl_memmove(to, from, n)
-#define pv_memcmp(p, q, n)          oscl_memcmp(p, q, n)
+#define pv_memcpy(to, from, n)      memcpy(to, from, n)
+#define pv_memmove(to, from, n)     memmove(to, from, n)
+#define pv_memcmp(p, q, n)          memcmp(p, q, n)
 
 
 

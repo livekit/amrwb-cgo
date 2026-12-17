@@ -33,6 +33,14 @@ terms listed above has been obtained from the copyright holder.
 
  Filename: agc2_amr_wb.cpp
 
+     Date: 05/08/2007
+
+------------------------------------------------------------------------------
+ REVISION HISTORY
+
+
+ Description:
+
 ------------------------------------------------------------------------------
  INPUT AND OUTPUT DEFINITIONS
 
@@ -135,7 +143,8 @@ void agc2_amr_wb(
         return;
     }
     exp = normalize_amr_wb(s) - 1;
-    gain_out = amr_wb_round(s << exp);
+    /* LiveKit: exp is -1 when s is saturated; shl() in the 3GPP reference shifts right then */
+    gain_out = amr_wb_round(exp >= 0 ? s << exp : s >> -exp);
 
     /* calculate gain_in with exponent */
 

@@ -31,6 +31,14 @@ terms listed above has been obtained from the copyright holder.
 
  Name: pvamrwbdecoder.h
 
+     Date: 05/02/2007
+
+------------------------------------------------------------------------------
+ REVISION HISTORY
+
+
+ Description:
+
 ------------------------------------------------------------------------------
  INCLUDE DESCRIPTION
 
@@ -58,13 +66,11 @@ terms listed above has been obtained from the copyright holder.
 #ifndef _PVAMRWBDECODER_H
 #define _PVAMRWBDECODER_H
 
-#include    "oscl_base.h"    /* Basic data types used within the lib */
-#include    "pvamrwbdecoder_api.h"
-#include    "pvgsmamrdecoderinterface.h"
-
 /*----------------------------------------------------------------------------
 ; INCLUDES
 ----------------------------------------------------------------------------*/
+#include "pv_amr_wb_type_defs.h"
+
 #ifdef __cplusplus
 extern "C"
 {
@@ -90,6 +96,12 @@ extern "C"
     /*----------------------------------------------------------------------------
     ; SIMPLE TYPEDEF'S
     ----------------------------------------------------------------------------*/
+
+typedef struct
+{
+    int16 prev_ft;
+    int16 prev_mode;
+} RX_State_wb;
 
     /*----------------------------------------------------------------------------
     ; ENUMERATED TYPEDEF'S
@@ -129,7 +141,7 @@ extern "C"
                         int16 *frame_type,
                         int16 *mode,
                         uint8 q,
-                        RX_State *st);
+                        RX_State_wb *st);
 
 
     /*----------------------------------------------------------------------------

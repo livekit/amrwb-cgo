@@ -33,6 +33,14 @@ terms listed above has been obtained from the copyright holder.
 
  Filename: voice_factor.cpp
 
+     Date: 05/08/2007
+
+------------------------------------------------------------------------------
+ REVISION HISTORY
+
+
+ Description:
+
 ------------------------------------------------------------------------------
  INPUT AND OUTPUT DEFINITIONS
 

@@ -1,5 +1,5 @@
 /* ------------------------------------------------------------------
- * Copyright (C) 1998-2010 PacketVideo
+ * Copyright (C) 1998-2009 PacketVideo
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -32,6 +32,14 @@ terms listed above has been obtained from the copyright holder.
 
 
  Filename: normalize_amr_wb.cpp
+
+     Date: 12/10/2004
+
+------------------------------------------------------------------------------
+ REVISION HISTORY
+
+
+ Description:
 
 ------------------------------------------------------------------------------
  INPUT AND OUTPUT DEFINITIONS
@@ -104,7 +112,9 @@ Returns
 ; FUNCTION CODE
 ----------------------------------------------------------------------------*/
 
-#if ((PV_CPU_ARCH_VERSION >=5) && ((PV_COMPILER == EPV_ARM_RVCT) || (PV_COMPILER == EPV_ARM_GNUC)))
+#if defined(PV_ARM_V5)
+#elif defined(PV_ARM_GCC_V5)
+
 /* function is inlined in header file */
 
 
@@ -160,6 +170,7 @@ int16 normalize_amr_wb(int32 x)
         case 0x38000000:
         case 0x30000000:
             i++;
+            break;
 
         default:
             ;

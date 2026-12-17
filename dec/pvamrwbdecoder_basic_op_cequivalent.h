@@ -1,5 +1,5 @@
 /* ------------------------------------------------------------------
- * Copyright (C) 1998-2010 PacketVideo
+ * Copyright (C) 1998-2009 PacketVideo
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -33,6 +33,12 @@ terms listed above has been obtained from the copyright holder.
 
  Pathname: ./src/pvamrwbdecoder_basic_op_cequivalent.h
 
+     Date: 05/07/2007
+
+------------------------------------------------------------------------------
+ REVISION HISTORY
+
+ Description:
 ------------------------------------------------------------------------------
  INCLUDE DESCRIPTION
 
@@ -79,7 +85,7 @@ extern "C"
                    range : 0xffff 8000 <= var_out <= 0x0000 7fff.
 
      ----------------------------------------------------------------------------*/
-    static inline int16 add_int16(int16 var1, int16 var2)
+    __inline int16 add_int16(int16 var1, int16 var2)
     {
         int32 L_sum;
 
@@ -118,7 +124,7 @@ extern "C"
                    range : 0xffff 8000 <= var_out <= 0x0000 7fff.
 
      ----------------------------------------------------------------------------*/
-    static inline int16 sub_int16(int16 var1, int16 var2)
+    __inline int16 sub_int16(int16 var1, int16 var2)
     {
         int32 L_diff;
 
@@ -156,7 +162,7 @@ extern "C"
 
      ----------------------------------------------------------------------------*/
 
-    static inline int16 mult_int16(int16 var1, int16 var2)
+    __inline int16 mult_int16(int16 var1, int16 var2)
     {
         int32 L_product;
 
@@ -196,20 +202,22 @@ extern "C"
      ----------------------------------------------------------------------------*/
 
 
-    static inline int32 add_int32(int32 L_var1, int32 L_var2)
+    __inline  int32 add_int32(int32 L_var1, int32 L_var2)
     {
         int32 L_var_out;
 
-        L_var_out = L_var1 + L_var2;
-
-        if (((L_var1 ^ L_var2) & MIN_32) == 0)  /* same sign ? */
-        {
-            if ((L_var_out ^ L_var1) & MIN_32)  /* addition matches sign ? */
-            {
-                L_var_out = (L_var1 >> 31) ^ MAX_32;
+        //L_var_out = L_var1 + L_var2;
+        if (L_var2 < 0) {
+            if (L_var1 < MIN_32 - L_var2) {
+                return MIN_32;
+            }
+        } else {
+            if (L_var1 > MAX_32 - L_var2) {
+                return MAX_32;
             }
         }
-        return (L_var_out);
+
+        return L_var1 + L_var2;
     }
 
 
@@ -240,23 +248,67 @@ extern "C"
      ----------------------------------------------------------------------------*/
 
 
-    static inline int32 sub_int32(int32 L_var1, int32 L_var2)
+    __inline  int32 sub_int32(int32 L_var1, int32 L_var2)
     {
-        int32 L_var_out;
-
-        L_var_out = L_var1 - L_var2;
-
-        if (((L_var1 ^ L_var2) & MIN_32) != 0)  /* different sign ? */
-        {
-            if ((L_var_out ^ L_var1) & MIN_32)  /* difference matches sign ? */
-            {
-                L_var_out = (L_var1 >> 31) ^ MAX_32;
+        //L_var_out = L_var1 - L_var2;
+        if (L_var2 < 0) {
+            if (L_var1 > MAX_32 + L_var2) {
+                return  MAX_32;
+            }
+        } else {
+            if (L_var1 < MIN_32 + L_var2) {
+                return MIN_32;
             }
         }
-        return (L_var_out);
+
+        return L_var1 - L_var2;
     }
 
 
+
+    /*----------------------------------------------------------------------------
+
+         Function Name : mul_16by16_to_int32
+
+         mul_16by16_to_int32 is the 32 bit result of the multiplication of var1
+         times var2 with one shift left i.e.:
+              L_mult(var1,var2) = L_shl((var1 times var2),1) and
+              L_mult(-32768,-32768) = 2147483647.
+
+         Inputs :
+          var1
+                   16 bit short signed integer (int16) whose value falls in the
+                   range : 0xffff 8000 <= var1 <= 0x0000 7fff.
+
+          var2
+                   16 bit short signed integer (int16) whose value falls in the
+                   range : 0xffff 8000 <= var1 <= 0x0000 7fff.
+
+         Return Value :
+                   32 bit long signed integer (int32) whose value falls in the
+                   range : 0x8000 0000 <= L_var_out <= 0x7fff ffff.
+
+     ----------------------------------------------------------------------------*/
+
+
+    __inline  int32 mul_16by16_to_int32(int16 var1, int16 var2)
+    {
+        int32 L_mul;
+
+        L_mul  = ((int32) var1 * (int32) var2);
+
+        if (L_mul != 0x40000000)
+        {
+            L_mul <<= 1;
+        }
+        else
+        {
+            L_mul = MAX_32;     /* saturation */
+        }
+
+        return (L_mul);
+
+    }
 
     /*----------------------------------------------------------------------------
 
@@ -287,35 +339,10 @@ extern "C"
      ----------------------------------------------------------------------------*/
 
 
-    static inline   int32 mac_16by16_to_int32(int32 L_var3, int16 var1, int16 var2)
+    __inline  int32 mac_16by16_to_int32(int32 L_var3, int16 var1, int16 var2)
     {
-        int32 L_var_out;
-        int32 L_mul;
-
-        L_mul  = ((int32) var1 * (int32) var2);
-
-        if (L_mul != 0x40000000)
-        {
-            L_mul <<= 1;
-        }
-        else
-        {
-            L_mul = MAX_32;     /* saturation */
-        }
-
-        L_var_out = L_var3 + L_mul;
-
-        if (((L_mul ^ L_var3) & MIN_32) == 0)  /* same sign ? */
-        {
-            if ((L_var_out ^ L_var3) & MIN_32)  /* addition matches sign ? */
-            {
-                L_var_out = (L_var3 >> 31) ^ MAX_32;
-            }
-        }
-
-        return (L_var_out);
+        return add_int32(L_var3, mul_16by16_to_int32(var1, var2));
     }
-
 
 
     /*----------------------------------------------------------------------------
@@ -346,79 +373,11 @@ extern "C"
 
      ----------------------------------------------------------------------------*/
 
-    static inline int32 msu_16by16_from_int32(int32 L_var3, int16 var1, int16 var2)
+    __inline  int32 msu_16by16_from_int32(int32 L_var3, int16 var1, int16 var2)
     {
-        int32 L_var_out;
-        int32 L_mul;
-
-        L_mul  = ((int32) var1 * (int32) var2);
-
-        if (L_mul != 0x40000000)
-        {
-            L_mul <<= 1;
-        }
-        else
-        {
-            L_mul = MAX_32;     /* saturation */
-        }
-
-        L_var_out = L_var3 - L_mul;
-
-        if (((L_mul ^ L_var3) & MIN_32) != 0)  /* different sign ? */
-        {
-            if ((L_var_out ^ L_var3) & MIN_32)  /* difference matches sign ? */
-            {
-                L_var_out = (L_var3 >> 31) ^ MAX_32;
-            }
-        }
-
-        return (L_var_out);
+        return sub_int32(L_var3, mul_16by16_to_int32(var1, var2));
     }
 
-
-    /*----------------------------------------------------------------------------
-
-         Function Name : mul_16by16_to_int32
-
-         mul_16by16_to_int32 is the 32 bit result of the multiplication of var1
-         times var2 with one shift left i.e.:
-              L_mult(var1,var2) = L_shl((var1 times var2),1) and
-              L_mult(-32768,-32768) = 2147483647.
-
-         Inputs :
-          var1
-                   16 bit short signed integer (int16) whose value falls in the
-                   range : 0xffff 8000 <= var1 <= 0x0000 7fff.
-
-          var2
-                   16 bit short signed integer (int16) whose value falls in the
-                   range : 0xffff 8000 <= var1 <= 0x0000 7fff.
-
-         Return Value :
-                   32 bit long signed integer (int32) whose value falls in the
-                   range : 0x8000 0000 <= L_var_out <= 0x7fff ffff.
-
-     ----------------------------------------------------------------------------*/
-
-
-    static inline int32 mul_16by16_to_int32(int16 var1, int16 var2)
-    {
-        int32 L_mul;
-
-        L_mul  = ((int32) var1 * (int32) var2);
-
-        if (L_mul != 0x40000000)
-        {
-            L_mul <<= 1;
-        }
-        else
-        {
-            L_mul = MAX_32;     /* saturation */
-        }
-
-        return (L_mul);
-
-    }
 
     /*----------------------------------------------------------------------------
 
@@ -439,9 +398,9 @@ extern "C"
                    range : 0xffff 8000 <= var_out <= 0x0000 7fff.
 
      ----------------------------------------------------------------------------*/
-    static inline int16 amr_wb_round(int32 L_var1)
+    __inline int16 amr_wb_round(int32 L_var1)
     {
-        if (L_var1 != MAX_32)
+        if (L_var1 <= (MAX_32 - 0x00008000L))
         {
             L_var1 +=  0x00008000L;
         }
@@ -467,7 +426,7 @@ extern "C"
                    range : 0xffff 8000 <= var_out <= 0x0000 7fff.
 
      ----------------------------------------------------------------------------*/
-    static inline int16 amr_wb_shl1_round(int32 L_var1)
+    __inline int16 amr_wb_shl1_round(int32 L_var1)
     {
         int16 var_out;
 
@@ -500,28 +459,34 @@ extern "C"
          ----------------------------------------------------------------------------*/
 
 
-    static inline  int32 mul_32by16(int16 hi, int16 lo, int16 n)
+    __inline int32 mul_32by16(int16 hi, int16 lo, int16 n)
     {
         return (((((int32)hi*n)) + ((((int32)lo*n) >> 15))) << 1);
     }
 
-    static inline   int32 fxp_mac_16by16(int16 var1,  int16 var2, int32 L_add)
+    __inline  int32 fxp_mac_16by16(int16 var1,  int16 var2, int32 L_add)
     {
 
-        L_add += (int32)var1 * var2;
+        int32 l_orig = L_add;
+        if (__builtin_add_overflow( (int32)var1 * var2, l_orig, &L_add)) {
+            // needs saturation
+            if (l_orig > 0) L_add = MAX_32;
+            else            L_add = MIN_32;
+        }
 
         return L_add;
     }
 
-    static inline   int32 fxp_mul_16by16(int16 var1, const int16 var2)
+    __inline  int32 fxp_mul_16by16(int16 var1, const int16 var2)
     {
         int32 L_mul = (int32)var1 * var2;
 
         return L_mul;
     }
 
-    static inline   int32 fxp_mul32_by_16b(int32 L_var1, const int32 L_var2)
+    __inline  int32 fxp_mul32_by_16b(int32 L_var1, const int32 L_var2)
     {
+
         int32 L_mul = (int32)(((int64)L_var1 * (L_var2 << 16)) >> 32);
 
         return L_mul;

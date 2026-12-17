@@ -33,6 +33,14 @@ terms listed above has been obtained from the copyright holder.
 
  Filename: dec_acelp_4p_in_64.cpp
 
+     Date: 05/08/2007
+
+------------------------------------------------------------------------------
+ REVISION HISTORY
+
+
+ Description:
+
 ------------------------------------------------------------------------------
  INPUT AND OUTPUT DEFINITIONS
 
@@ -226,6 +234,7 @@ void dec_acelp_4p_in_64(
                 dec_6p_6N_2(L_index, 4, 0, pos);
                 add_pulses(pos, 6, k, code);
             }
+            break;
         default:
             break;
     }

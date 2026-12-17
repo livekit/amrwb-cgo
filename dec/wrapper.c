@@ -43,7 +43,7 @@ struct state {
 	int16 reset_flag;
 	int16 reset_flag_old;
 	int16 status;
-	RX_State rx_state;
+	RX_State_wb rx_state; /* LiveKit: AOSP renamed RX_State */
 };
 
 void* D_IF_init(void) {
@@ -73,7 +73,7 @@ void D_IF_decode(void* s, const unsigned char* in, short* out, int bfi) {
 	struct state* state = (struct state*) s;
 
 	state->mode = (in[0] >> 3) & 0x0f;
-	/* Q=0 makes mime_unsorting report SPEECH_BAD or SID_BAD, so the frame is concealed (RFC 4867 #4.3.2). */
+	/* LiveKit: Q=0 makes mime_unsorting report SPEECH_BAD or SID_BAD, so the frame is concealed (RFC 4867 #4.3.2). */
 	state->quality = (in[0] >> 2) & 0x01;
 	in++;
 	if (bfi) {
