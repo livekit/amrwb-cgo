@@ -6,9 +6,8 @@ All C source is bundled into the package, so no external dependencies are requir
 Decoder is based on [opencore-amr](https://sourceforge.net/projects/opencore-amr/)
 and encoder is based on [vo-amrwbenc](https://github.com/mstorsjo/vo-amrwbenc).
 
-The decoder includes a fix in `dec/mime_io.c` for the trailing 1-5 bits of every frame, which the bundled copy dropped.
-That also made SID_UPDATE frames read as SID_FIRST.
-Upstream opencore-amr 0.1.6 already has the fix; output matches it bit-exactly.
+The decoder sources match opencore-amr 0.1.6. The one exception is `dec/wrapper.c`, which passes the Q bit through instead of hard-coding `quality = 1`.
+The encoder sources match vo-amrwbenc 0.1.3.
 
 ## Payload formats
 

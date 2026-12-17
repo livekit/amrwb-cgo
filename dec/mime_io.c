@@ -647,24 +647,19 @@ void mime_unsorting(uint8 unsorted_bits[],
         }
     }
 
-    /*
-     * The loop above consumes whole bytes and leaves temp zero. Unpack the remaining
-     * bits from the last, partial byte, which is within the frame's packed size.
-     * For SID, the bit after them is STI, tested below.
-     */
-    if (unpacked_size[*mode] % 8)
+    temp = *unsorted_bits_ptr; /* convert the remaining 0 to 7 bits */
+    for (i = unpacked_size[*mode] % 8; i != 0; i--)
     {
-        temp = *unsorted_bits_ptr;
-
-        for (i = unpacked_size[*mode] % 8; i != 0; i--)
+        if (temp & 0x80)
         {
-            if (temp & 0x80)
-            {
-                sorted_bits_into_int16[*pt_AmrWbSortingTables] = BIT_1;
-            }
-            pt_AmrWbSortingTables++;
-            temp <<= 1;
+            sorted_bits_into_int16[*(pt_AmrWbSortingTables++)] = BIT_1;
         }
+        else
+        {
+            pt_AmrWbSortingTables++;
+        }
+
+        temp <<= 1;
     }
 
     /* set frame type */
