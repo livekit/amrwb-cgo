@@ -20,7 +20,7 @@ func (p *Packet) Append(dst []byte, format Format) ([]byte, error) {
 		}
 	case RTPOctetAligned:
 		// RFC 4867 #4.4: CMR R R R R, then all TOC bytes (F FT Q P P), then each frame's speech bits octet-aligned.
-		dst = append(dst, p.CMR<<4)
+		dst = append(dst, byte(p.CMR)<<4)
 		for i := range p.Frames {
 			dst = append(dst, tocByte(&p.Frames[i], i < len(p.Frames)-1))
 		}
@@ -76,7 +76,7 @@ func tocByte(f *Frame, more bool) byte {
 	if more {
 		b |= 0x80
 	}
-	if f.Quality {
+	if !f.Damaged {
 		b |= 0x04
 	}
 	return b

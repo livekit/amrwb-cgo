@@ -60,10 +60,10 @@ func b2i(v bool) int {
 }
 
 // refBE packs a bandwidth-efficient payload (RFC 4867 #4.3).
-func refBE(cmr byte, frames []Frame) []byte {
+func refBE(cmr FrameType, frames []Frame) []byte {
 	s := fmt.Sprintf("%04b", cmr)
 	for i, f := range frames {
-		s += fmt.Sprintf("%b%04b%b", b2i(i < len(frames)-1), f.Type, b2i(f.Quality))
+		s += fmt.Sprintf("%b%04b%b", b2i(i < len(frames)-1), f.Type, b2i(!f.Damaged))
 	}
 	for _, f := range frames {
 		s += bitString(f.Data, f.Type.Bits())
@@ -72,10 +72,10 @@ func refBE(cmr byte, frames []Frame) []byte {
 }
 
 // refOA packs an octet-aligned payload without interleaving or CRC (RFC 4867 #4.4).
-func refOA(cmr byte, frames []Frame) []byte {
-	out := []byte{cmr << 4}
+func refOA(cmr FrameType, frames []Frame) []byte {
+	out := []byte{byte(cmr) << 4}
 	for i, f := range frames {
-		out = append(out, byte(b2i(i < len(frames)-1))<<7|byte(f.Type)<<3|byte(b2i(f.Quality))<<2)
+		out = append(out, byte(b2i(i < len(frames)-1))<<7|byte(f.Type)<<3|byte(b2i(!f.Damaged))<<2)
 	}
 	for _, f := range frames {
 		out = append(out, f.Data...)
@@ -87,7 +87,7 @@ func refOA(cmr byte, frames []Frame) []byte {
 func refStorage(frames []Frame) []byte {
 	var out []byte
 	for _, f := range frames {
-		out = append(out, byte(f.Type)<<3|byte(b2i(f.Quality))<<2)
+		out = append(out, byte(f.Type)<<3|byte(b2i(!f.Damaged))<<2)
 		out = append(out, f.Data...)
 	}
 	return out
@@ -116,7 +116,7 @@ func fdata(t FrameType, seed int) []byte {
 }
 
 func fr(t FrameType, q bool, seed int) Frame {
-	return Frame{Type: t, Quality: q, Data: fdata(t, seed)}
+	return Frame{Type: t, Damaged: !q, Data: fdata(t, seed)}
 }
 
 func framesEqual(a, b []Frame) bool {
@@ -124,7 +124,7 @@ func framesEqual(a, b []Frame) bool {
 		return false
 	}
 	for i := range a {
-		if a[i].Type != b[i].Type || a[i].Quality != b[i].Quality || !bytes.Equal(a[i].Data, b[i].Data) {
+		if a[i].Type != b[i].Type || a[i].Damaged != b[i].Damaged || !bytes.Equal(a[i].Data, b[i].Data) {
 			return false
 		}
 	}
@@ -135,7 +135,7 @@ func describe(p *Packet) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "CMR=%d", p.CMR)
 	for _, f := range p.Frames {
-		fmt.Fprintf(&sb, " [FT=%d Q=%v %x]", f.Type, f.Quality, f.Data)
+		fmt.Fprintf(&sb, " [FT=%d Q=%v %x]", f.Type, !f.Damaged, f.Data)
 	}
 	return sb.String()
 }
@@ -165,7 +165,7 @@ func packetCases() []struct {
 			cases = append(cases, tc{fmt.Sprintf("single FT=%d Q=%v", ft, q), Packet{CMR: CMRNoRequest, Frames: []Frame{fr(ft, q, int(ft))}}})
 		}
 	}
-	for cmr := byte(0); cmr <= 8; cmr++ {
+	for cmr := FrameType(0); cmr <= 8; cmr++ {
 		cases = append(cases, tc{fmt.Sprintf("CMR=%d", cmr), Packet{CMR: cmr, Frames: []Frame{fr(2, true, 1)}}})
 	}
 	cases = append(cases,
@@ -236,14 +236,14 @@ func TestUnmarshalVectors(t *testing.T) {
 		in     []byte
 		want   *Packet
 	}{
-		{"be mode 2 capture", RTPBandwidthEfficient, mode2, &Packet{CMR: 15, Frames: []Frame{{Type: 2, Quality: true, Data: mode2Data}}}},
-		{"be no data", RTPBandwidthEfficient, unhex("f7c0"), &Packet{CMR: 15, Frames: []Frame{{Type: FrameNoData, Quality: true}}}},
-		{"be no data padding ignored", RTPBandwidthEfficient, unhex("f7ff"), &Packet{CMR: 15, Frames: []Frame{{Type: FrameNoData, Quality: true}}}},
-		{"be speech lost Q=0", RTPBandwidthEfficient, bits("0011 0 1110 0"), &Packet{CMR: 3, Frames: []Frame{{Type: FrameSpeechLost}}}},
-		{"oa no data", RTPOctetAligned, unhex("f07c"), &Packet{CMR: 15, Frames: []Frame{{Type: FrameNoData, Quality: true}}}},
+		{"be mode 2 capture", RTPBandwidthEfficient, mode2, &Packet{CMR: 15, Frames: []Frame{{Type: 2, Data: mode2Data}}}},
+		{"be no data", RTPBandwidthEfficient, unhex("f7c0"), &Packet{CMR: 15, Frames: []Frame{{Type: FrameNoData}}}},
+		{"be no data padding ignored", RTPBandwidthEfficient, unhex("f7ff"), &Packet{CMR: 15, Frames: []Frame{{Type: FrameNoData}}}},
+		{"be speech lost Q=0", RTPBandwidthEfficient, bits("0011 0 1110 0"), &Packet{CMR: 3, Frames: []Frame{{Type: FrameSpeechLost, Damaged: true}}}},
+		{"oa no data", RTPOctetAligned, unhex("f07c"), &Packet{CMR: 15, Frames: []Frame{{Type: FrameNoData}}}},
 		{"oa ignored R, P and padding bits", RTPOctetAligned, oaPadded, &Packet{CMR: 15, Frames: []Frame{fr(0, true, 7)}}},
 		{"storage ignored P bits", Storage, stPadded, &Packet{CMR: 15, Frames: []Frame{fr(0, true, 7), fr(1, false, 8)}}},
-		{"storage no data and lost", Storage, unhex("7c 74 78"), &Packet{CMR: 15, Frames: []Frame{{Type: FrameNoData, Quality: true}, {Type: FrameSpeechLost, Quality: true}, {Type: FrameNoData}}}},
+		{"storage no data and lost", Storage, unhex("7c 74 78"), &Packet{CMR: 15, Frames: []Frame{{Type: FrameNoData}, {Type: FrameSpeechLost}, {Type: FrameNoData, Damaged: true}}}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -260,7 +260,7 @@ func TestUnmarshalReservedCMR(t *testing.T) {
 	// RFC 4867 #4.3.1: a CMR that is neither a speech mode nor 15 MUST be ignored, not rejected.
 	// Whether it is reported as-is or as CMRNoRequest is left to the implementation.
 	frames := []Frame{fr(1, true, 1)}
-	for cmr := byte(9); cmr <= 14; cmr++ {
+	for cmr := FrameType(9); cmr <= 14; cmr++ {
 		for _, format := range []Format{RTPBandwidthEfficient, RTPOctetAligned} {
 			t.Run(fmt.Sprintf("%s/CMR=%d", formatNames[format], cmr), func(t *testing.T) {
 				var p Packet
@@ -310,7 +310,7 @@ func TestUnmarshalInvalid(t *testing.T) {
 	// RFC 4867 #4.3.2: FT 10-13 are reserved and the whole packet SHOULD be discarded.
 	// Storage has no such statement, but a reserved type has no defined length, so the rest can't be parsed.
 	for ft := FrameType(10); ft <= 13; ft++ {
-		frames := []Frame{fr(1, true, 1), {Type: ft, Quality: true}}
+		frames := []Frame{fr(1, true, 1), {Type: ft}}
 		cases = append(cases,
 			tc{fmt.Sprintf("be reserved FT=%d", ft), RTPBandwidthEfficient, refBE(15, frames)},
 			tc{fmt.Sprintf("oa reserved FT=%d", ft), RTPOctetAligned, refOA(15, frames)},
@@ -381,18 +381,18 @@ func TestAppendInvalid(t *testing.T) {
 		name   string
 		frames []Frame
 	}{
-		{"short data", []Frame{{Type: 8, Quality: true, Data: fdata(8, 1)[:10]}}},
-		{"long data", []Frame{{Type: 0, Quality: true, Data: append(fdata(0, 1), 0)}}},
-		{"data for no data", []Frame{{Type: FrameNoData, Quality: true, Data: []byte{0}}}},
-		{"nil data for speech", []Frame{{Type: 2, Quality: true}}},
-		{"type 16", []Frame{{Type: 16, Quality: true}}},
-		{"second frame short", []Frame{fr(1, true, 1), {Type: FrameSID, Quality: true, Data: []byte{1, 2}}}},
+		{"short data", []Frame{{Type: 8, Data: fdata(8, 1)[:10]}}},
+		{"long data", []Frame{{Type: 0, Data: append(fdata(0, 1), 0)}}},
+		{"data for no data", []Frame{{Type: FrameNoData, Data: []byte{0}}}},
+		{"nil data for speech", []Frame{{Type: 2}}},
+		{"type 16", []Frame{{Type: 16}}},
+		{"second frame short", []Frame{fr(1, true, 1), {Type: FrameSID, Data: []byte{1, 2}}}},
 	}
 	for ft := FrameType(10); ft <= 13; ft++ {
 		cases = append(cases, struct {
 			name   string
 			frames []Frame
-		}{fmt.Sprintf("reserved FT=%d", ft), []Frame{{Type: ft, Quality: true}}})
+		}{fmt.Sprintf("reserved FT=%d", ft), []Frame{{Type: ft}}})
 	}
 	for _, format := range allFormats {
 		for _, c := range cases {

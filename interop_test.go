@@ -359,7 +359,7 @@ func TestInteropWiresharkBE(t *testing.T) {
 		if err := p.Unmarshal(RTPBandwidthEfficient, payloads[0]); err != nil {
 			t.Fatal(err)
 		}
-		if p.CMR != CMRNoRequest || frameTypes(&p) != "8" || !p.Frames[0].Quality {
+		if p.CMR != CMRNoRequest || frameTypes(&p) != "8" || p.Frames[0].Damaged {
 			t.Fatalf("got %s", describe(&p))
 		}
 		if got, err := p.Append(nil, RTPBandwidthEfficient); err != nil || !bytes.Equal(got, payloads[0]) {
@@ -397,7 +397,7 @@ func TestInteropWiresharkBE(t *testing.T) {
 					t.Fatalf("port %d packet %d: BE round trip differs: %v", c.port, j, err)
 				}
 				for _, f := range p.Frames {
-					streams[i] = append(streams[i], Frame{Type: f.Type, Quality: f.Quality, Data: bytes.Clone(f.Data)})
+					streams[i] = append(streams[i], Frame{Type: f.Type, Damaged: f.Damaged, Data: bytes.Clone(f.Data)})
 				}
 			}
 		}

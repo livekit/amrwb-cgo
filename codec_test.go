@@ -1,7 +1,6 @@
 package amrwb
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"math"
@@ -96,7 +95,7 @@ func testEncodeDecode(t *testing.T, format Format, mode Mode, dtx bool, in []PCM
 		if err := p.Unmarshal(format, payload); err != nil {
 			t.Fatalf("frame %d: %v (%x)", i, err, payload)
 		}
-		if len(p.Frames) != 1 || p.CMR != CMRNoRequest || !p.Frames[0].Quality {
+		if len(p.Frames) != 1 || p.CMR != CMRNoRequest || p.Frames[0].Damaged {
 			t.Fatalf("frame %d: %s", i, describe(&p))
 		}
 		ft := p.Frames[0].Type
@@ -104,8 +103,8 @@ func testEncodeDecode(t *testing.T, format Format, mode Mode, dtx bool, in []PCM
 		if len(payload) != payloadSize(format, ft) {
 			t.Fatalf("frame %d: FT=%d size %d, want %d", i, ft, len(payload), payloadSize(format, ft))
 		}
-		f, err := encFrame.EncodeFrame(&in[i])
-		if err != nil {
+		var f Frame
+		if err := encFrame.EncodeFrame(&f, &in[i]); err != nil {
 			t.Fatalf("frame %d: %v", i, err)
 		}
 		if want, err := (&Packet{CMR: CMRNoRequest, Frames: []Frame{f}}).Append(nil, format); err != nil || !slices.Equal(want, payload) {
@@ -170,7 +169,7 @@ func testEncodeDecode(t *testing.T, format Format, mode Mode, dtx bool, in []PCM
 func TestEncoderCMR(t *testing.T) {
 	var pcm PCMFrame
 	for _, format := range []Format{RTPBandwidthEfficient, RTPOctetAligned} {
-		for _, cmr := range []byte{0, 3, 8, CMRNoRequest} {
+		for _, cmr := range []FrameType{0, 3, 8, CMRNoRequest} {
 			t.Run(fmt.Sprintf("%s/CMR=%d", formatNames[format], cmr), func(t *testing.T) {
 				e := NewEncoder(format, Mode12Kb)
 				defer e.Close()
@@ -210,15 +209,15 @@ func TestDecodeFrame(t *testing.T) {
 	speech := []Frame{}
 	for mode, s := range storageFrames {
 		b := unhex(s)
-		speech = append(speech, Frame{Type: FrameType(mode), Quality: true, Data: b[1:]})
+		speech = append(speech, Frame{Type: FrameType(mode), Data: b[1:]})
 	}
 	valid := []struct {
 		name string
 		f    Frame
 	}{
-		{"damaged speech", Frame{Type: 8, Data: speech[8].Data}},
-		{"speech lost", Frame{Type: FrameSpeechLost, Quality: true}},
-		{"no data", Frame{Type: FrameNoData, Quality: true}},
+		{"damaged speech", Frame{Type: 8, Damaged: true, Data: speech[8].Data}},
+		{"speech lost", Frame{Type: FrameSpeechLost}},
+		{"no data", Frame{Type: FrameNoData}},
 		{"sid", fr(FrameSID, true, 1)},
 		{"damaged sid", fr(FrameSID, false, 1)},
 	}
@@ -240,10 +239,10 @@ func TestDecodeFrame(t *testing.T) {
 		name string
 		f    Frame
 	}{
-		{"reserved type", Frame{Type: 12, Quality: true, Data: make([]byte, 60)}},
-		{"type 16", Frame{Type: 16, Quality: true}},
-		{"short data", Frame{Type: 8, Quality: true, Data: speech[8].Data[:5]}},
-		{"long data", Frame{Type: 0, Quality: true, Data: make([]byte, 100)}},
+		{"reserved type", Frame{Type: 12, Data: make([]byte, 60)}},
+		{"type 16", Frame{Type: 16}},
+		{"short data", Frame{Type: 8, Data: speech[8].Data[:5]}},
+		{"long data", Frame{Type: 0, Data: make([]byte, 100)}},
 	}
 	for _, c := range invalid {
 		if err := d.DecodeFrame(&pcm, &c.f); err == nil {
@@ -278,7 +277,7 @@ func TestClosed(t *testing.T) {
 			if _, err := e.Encode(nil, &pcm); !errors.Is(err, ErrClosed) {
 				t.Errorf("Encode: %v", err)
 			}
-			if _, err := e.EncodeFrame(&pcm); !errors.Is(err, ErrClosed) {
+			if err := e.EncodeFrame(&Frame{}, &pcm); !errors.Is(err, ErrClosed) {
 				t.Errorf("EncodeFrame: %v", err)
 			}
 
@@ -292,11 +291,101 @@ func TestClosed(t *testing.T) {
 			if _, err := d.DecodePacket(nil, valid); !errors.Is(err, ErrClosed) {
 				t.Errorf("DecodePacket: %v", err)
 			}
-			if err := d.DecodeFrame(&pcm, &Frame{Type: FrameNoData, Quality: true}); !errors.Is(err, ErrClosed) {
+			if err := d.DecodeFrame(&pcm, &Frame{Type: FrameNoData}); !errors.Is(err, ErrClosed) {
 				t.Errorf("DecodeFrame: %v", err)
+			}
+			if err := d.DecodeMissing(&pcm); !errors.Is(err, ErrClosed) {
+				t.Errorf("DecodeMissing: %v", err)
 			}
 		})
 	}
+}
+
+func TestEncoderInvalidMode(t *testing.T) {
+	e := NewEncoder(RTPBandwidthEfficient, Mode24Kb)
+	defer e.Close()
+	if err := e.SetMode(Mode(9)); !errors.Is(err, ErrInvalidMode) {
+		t.Errorf("SetMode(9): %v", err)
+	}
+	for _, cmr := range []FrameType{FrameSID, 10, 14, 16} {
+		if err := e.SetCMR(cmr); !errors.Is(err, ErrInvalidMode) {
+			t.Errorf("SetCMR(%d): %v", cmr, err)
+		}
+	}
+	// A rejected mode leaves the previous one in effect.
+	var pcm PCMFrame
+	var f Frame
+	if err := e.EncodeFrame(&f, &pcm); err != nil || f.Type != FrameType(Mode24Kb) {
+		t.Fatalf("FT=%d err=%v", f.Type, err)
+	}
+}
+
+// TestEncodeFrameOwnership checks that a frame's Data belongs to the caller: later encodes don't change it.
+func TestEncodeFrameOwnership(t *testing.T) {
+	e := NewEncoder(Storage, Mode24Kb)
+	defer e.Close()
+	var in PCMFrame
+	for i := range in {
+		in[i] = int16(8000 * math.Sin(2*math.Pi*1000*float64(i)/16000))
+	}
+	var a, b Frame
+	if err := e.EncodeFrame(&a, &in); err != nil {
+		t.Fatal(err)
+	}
+	saved := slices.Clone(a.Data)
+	for range 3 {
+		if err := e.EncodeFrame(&b, &in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !slices.Equal(a.Data, saved) {
+		t.Fatal("first frame's Data changed by later encodes")
+	}
+	// Reusing a frame reuses its Data.
+	prev := &b.Data[0]
+	if err := e.EncodeFrame(&b, &in); err != nil || &b.Data[0] != prev {
+		t.Fatalf("Data not reused (err=%v)", err)
+	}
+}
+
+// TestDecodeMissing checks that DecodeMissing decodes like a NO_DATA frame, e.g. in a DTX gap.
+func TestDecodeMissing(t *testing.T) {
+	e := NewEncoder(Storage, Mode12Kb)
+	defer e.Close()
+	e.SetDTX(true)
+	d1, d2 := NewDecoder(Storage), NewDecoder(Storage)
+	defer d1.Close()
+	defer d2.Close()
+	var silence PCMFrame
+	for i := range silence {
+		silence[i] = int16(i%7 - 3)
+	}
+	var f Frame
+	missing := 0
+	for range 80 {
+		if err := e.EncodeFrame(&f, &silence); err != nil {
+			t.Fatal(err)
+		}
+		var a, b PCMFrame
+		if f.Type == FrameNoData {
+			missing++
+			if err := d1.DecodeMissing(&a); err != nil {
+				t.Fatal(err)
+			}
+		} else if err := d1.DecodeFrame(&a, &f); err != nil {
+			t.Fatal(err)
+		}
+		if err := d2.DecodeFrame(&b, &f); err != nil {
+			t.Fatal(err)
+		}
+		if a != b {
+			t.Fatalf("FT=%d: DecodeMissing differs from decoding the NO_DATA frame", f.Type)
+		}
+	}
+	if missing == 0 {
+		t.Fatal("DTX produced no NO_DATA frames")
+	}
+	t.Logf("%d NO_DATA frames", missing)
 }
 
 // legacyDecode is the media-sdk amrwb.Decoder.WriteSample loop.
@@ -339,7 +428,7 @@ func TestLegacyDecode(t *testing.T) {
 		{"storage truncated", Storage, unhex(storageFrames[8])[:20], 0},
 	}
 	for mode, s := range storageFrames {
-		f := Frame{Type: FrameType(mode), Quality: true, Data: unhex(s)[1:]}
+		f := Frame{Type: FrameType(mode), Data: unhex(s)[1:]}
 		cases = append(cases,
 			struct {
 				name   string
@@ -438,17 +527,15 @@ func TestDecodeQualityBit(t *testing.T) {
 	}
 	var frame Frame
 	for range 5 {
-		f, err := e.EncodeFrame(&in)
-		if err != nil {
+		if err := e.EncodeFrame(&frame, &in); err != nil {
 			t.Fatal(err)
 		}
-		frame = Frame{Type: f.Type, Quality: true, Data: bytes.Clone(f.Data)}
 	}
 	decode := func(q bool) PCMFrame {
 		d := NewDecoder(Storage)
 		defer d.Close()
 		f := frame
-		f.Quality = q
+		f.Damaged = !q
 		var out PCMFrame
 		if err := d.DecodeFrame(&out, &f); err != nil {
 			t.Fatal(err)

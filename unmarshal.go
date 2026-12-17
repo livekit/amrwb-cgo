@@ -36,7 +36,7 @@ func (p *Packet) unmarshalStorage(b []byte) error {
 	r := bitReader{b: b}
 	for r.remaining() > 0 {
 		toc, _ := r.read(8)
-		f, err := p.appendFrame(FrameType(toc>>3&0xf), toc&0x4 != 0)
+		f, err := p.appendFrame(FrameType(toc>>3&0xf), toc&0x4 == 0)
 		if err != nil {
 			return err
 		}
@@ -59,7 +59,7 @@ func (p *Packet) unmarshalRTP(b []byte, octet bool) error {
 	r := bitReader{b: b}
 	cmr, _ := r.read(cmrBits)
 	if t := FrameType(cmr >> (cmrBits - 4)); t.IsSpeech() || t == FrameNoData {
-		p.CMR = byte(t)
+		p.CMR = t
 	}
 	for more := true; more; {
 		toc, ok := r.read(tocBits)
@@ -68,7 +68,7 @@ func (p *Packet) unmarshalRTP(b []byte, octet bool) error {
 		}
 		toc >>= tocBits - 6 // |F|FT|Q|
 		more = toc&0x20 != 0
-		if _, err := p.appendFrame(FrameType(toc>>1&0xf), toc&1 != 0); err != nil {
+		if _, err := p.appendFrame(FrameType(toc>>1&0xf), toc&1 == 0); err != nil {
 			return err
 		}
 	}
@@ -88,7 +88,7 @@ func (p *Packet) unmarshalRTP(b []byte, octet bool) error {
 }
 
 // appendFrame appends a frame of type t to p, with Data sized for t and backed by the slot's previous Data if it fits.
-func (p *Packet) appendFrame(t FrameType, q bool) (*Frame, error) {
+func (p *Packet) appendFrame(t FrameType, damaged bool) (*Frame, error) {
 	if !t.Valid() {
 		return nil, fmt.Errorf("%w: reserved frame type %d", ErrInvalidPacket, t)
 	}
@@ -103,6 +103,6 @@ func (p *Packet) appendFrame(t FrameType, q bool) (*Frame, error) {
 	if cap(data) < t.Bytes() {
 		data = make([]byte, t.Bytes())
 	}
-	*f = Frame{Type: t, Quality: q, Data: data[:t.Bytes()]}
+	*f = Frame{Type: t, Damaged: damaged, Data: data[:t.Bytes()]}
 	return f, nil
 }

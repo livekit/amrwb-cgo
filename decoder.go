@@ -17,37 +17,49 @@ var ErrInvalidBlock = ErrInvalidPacket
 // Caller must call Close to avoid resource leak.
 func NewDecoder(format Format) *Decoder {
 	return &Decoder{
-		Decoder: amrdec.New(),
-		format:  format,
+		dec:    amrdec.New(),
+		format: format,
 	}
 }
 
 // Decoder for AMR-WB audio codec.
 type Decoder struct {
-	*amrdec.Decoder
+	dec    *amrdec.Decoder
 	buf    [FrameSizeMax]byte
 	pkt    Packet
 	format Format
 }
 
+// Close the decoder and free its resources. It is safe to call Close more than once.
+func (d *Decoder) Close() {
+	d.dec.Close()
+}
+
 // DecodeFrame decodes one frame into dst.
-// A frame with Quality false is decoded as damaged (concealed), and SPEECH_LOST and NO_DATA frames
-// still produce a full PCM frame, so the output keeps timing.
+// A damaged frame is concealed, and SPEECH_LOST and NO_DATA frames still produce a full PCM frame,
+// so the output keeps timing.
+// Format does not apply: DecodeFrame takes a parsed frame.
 func (d *Decoder) DecodeFrame(dst *PCMFrame, f *Frame) error {
 	if !f.Type.Valid() || len(f.Data) != f.Type.Bytes() {
 		return fmt.Errorf("%w: frame type %d with %d bytes", ErrInvalidPacket, f.Type, len(f.Data))
 	}
 	// The C decoder takes a storage frame: |P|FT|Q|P|P| followed by the data.
 	d.buf[0] = byte(f.Type) << 3
-	if f.Quality {
+	if !f.Damaged {
 		d.buf[0] |= 0x4
 	}
 	copy(d.buf[1:], f.Data)
-	err := d.Decoder.Decode(dst, &d.buf, false)
+	err := d.dec.Decode(dst, &d.buf, false)
 	if errors.Is(err, amrdec.ErrClosed) {
 		return ErrClosed
 	}
 	return err
+}
+
+// DecodeMissing produces one PCM frame for 20ms with no frame received, such as a gap between
+// SID updates during DTX. The decoder fills it with comfort noise or conceals it, as it would a NO_DATA frame.
+func (d *Decoder) DecodeMissing(dst *PCMFrame) error {
+	return d.DecodeFrame(dst, &Frame{Type: FrameNoData})
 }
 
 // DecodePacket parses a whole payload in the decoder's format and appends PCMFrameSize samples per frame to dst.

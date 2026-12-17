@@ -108,7 +108,7 @@ func TestExternalStorage(t *testing.T) {
 	var sb strings.Builder
 	for _, f := range p.Frames {
 		sb.WriteByte("0123456789abcdef"[f.Type])
-		if !f.Quality {
+		if f.Damaged {
 			t.Error("Q=0 frame")
 		}
 	}
@@ -177,7 +177,7 @@ func TestExternalOctetAligned(t *testing.T) {
 					t.Fatalf("packet %d: BE marshal differs: %v", i, err)
 				}
 				for _, f := range oa.Frames {
-					frames = append(frames, Frame{Type: f.Type, Quality: f.Quality, Data: bytes.Clone(f.Data)})
+					frames = append(frames, Frame{Type: f.Type, Damaged: f.Damaged, Data: bytes.Clone(f.Data)})
 				}
 			}
 			if len(frames) != c.frames || !framesEqual(frames, all.Frames[:c.frames]) {

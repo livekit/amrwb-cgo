@@ -14,8 +14,9 @@ const (
 	FrameNoData     = FrameType(15) // no data (nothing transmitted)
 )
 
-// CMRNoRequest is a CMR value meaning no codec mode request.
-const CMRNoRequest = byte(15)
+// CMRNoRequest is the CMR value meaning no codec mode request.
+// CMR values are frame type indices: a speech mode (0-8), or NO_DATA for no request.
+const CMRNoRequest = FrameNoData
 
 // frameBits is the number of speech bits for each frame type, excluding TOC.
 // Reserved types (10-13) are zero; use FrameType.Valid to tell them apart from 14 and 15.
@@ -58,8 +59,9 @@ func (t FrameType) Bytes() int {
 // Frame is a single AMR-WB frame (20ms) with its TOC information.
 type Frame struct {
 	Type FrameType
-	// Quality is the Q bit. False means the frame is damaged.
-	Quality bool
+	// Damaged is the inverse of the Q bit. A damaged frame is concealed by the decoder.
+	// The zero value is a good frame.
+	Damaged bool
 	// Data holds Type.Bits() speech bits, MSB first, in Type.Bytes() bytes. Unused trailing bits are zero.
 	Data []byte
 }
@@ -67,7 +69,7 @@ type Frame struct {
 // Packet is a parsed AMR-WB payload: an optional codec mode request and frames in time order (oldest first).
 // For the Storage format, CMR is ignored and set to CMRNoRequest.
 type Packet struct {
-	CMR    byte
+	CMR    FrameType
 	Frames []Frame
 }
 
